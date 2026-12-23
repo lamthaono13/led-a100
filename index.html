@@ -6,6 +6,18 @@
     <title>LED</title>
     <script type="module" crossorigin src="./assets/index-DY17Gtq5.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DgnqHC8S.css">
+    <script>
+      // Optional page background from the link: ?bg=blue, ?bg=black, ?bg=%230050ff, ?bg=rgba(0,80,255,0.5).
+      // Without ?bg the page stays transparent, so the picture under it on the A100 shows through.
+      (function () {
+        var m = /[?&]bg=([^&]*)/.exec(location.search);
+        if (!m) return;
+        var bg = decodeURIComponent(m[1]);
+        var s = document.createElement('style');
+        s.textContent = 'html,body{background:' + bg.replace(/[;{}<>]/g, '') + ' !important;}';
+        document.head.appendChild(s);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
