@@ -4,22 +4,60 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LED</title>
-    <script type="module" crossorigin src="./assets/index-DY17Gtq5.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DgnqHC8S.css">
     <script>
-      // Page background. Default: solid blue, covering the picture under it on the A100.
-      // Override from the link: ?bg=black, ?bg=transparent, ?bg=%230050ff, ?bg=rgba(0,80,255,0.5).
+      // Chrome 83 copy of https://led-silk-xi.vercel.app/ for the Colorlight A100.
+      //
+      // Trigger channel. The original page listens to /api/led on Vercel, which other sites may not read
+      // (no CORS header). This copy listens to an ntfy.sh topic instead: publishing the text "trigger"
+      // there plays the effect, like a camera trigger does on the original.
+      //   curl -d trigger https://ntfy.sh/led-a100-5a8421bfafc5
+      // Other messages the page understands, as on the original: "denied", "manual".
+      // Override the topic from the link: ?topic=another-topic
+      (function () {
+        var m = /[?&]topic=([^&]*)/.exec(location.search);
+        var topic = m ? decodeURIComponent(m[1]) : 'led-a100-5a8421bfafc5';
+
+        // Same shape as the EventSource the page code expects (addEventListener, onmessage, onerror, close, readyState).
+        function LedSource() {
+          var self = this, handlers = {};
+          self.onmessage = null;
+          self.onerror = null;
+          self.readyState = 0;
+          self.addEventListener = function (type, fn) { (handlers[type] = handlers[type] || []).push(fn); };
+          function emit(type, data) { (handlers[type] || []).forEach(function (fn) { fn({ data: data }); }); }
+
+          var es = new EventSource('https://ntfy.sh/' + encodeURIComponent(topic) + '/sse');
+          es.onopen = function () {
+            self.readyState = 1;
+            emit('subscription', JSON.stringify({ state: 'ready', channel: 'ntfy:' + topic }));
+          };
+          es.onmessage = function (ev) {
+            var msg;
+            try { msg = JSON.parse(ev.data); } catch (e) { return; }
+            if (msg.event !== 'message' || !self.onmessage) return;
+            self.onmessage({ data: String(msg.message || '').trim() });
+          };
+          es.onerror = function () {
+            self.readyState = es.readyState;
+            if (self.onerror) self.onerror();
+          };
+          self.close = function () { es.close(); self.readyState = 2; };
+        }
+        window.LedSource = LedSource;
+      })();
+
+      // Optional page background from the link: ?bg=blue, ?bg=transparent, ?bg=%230050ff.
+      // Without it the page looks like the original: transparent, green while the effect plays.
       (function () {
         var m = /[?&]bg=([^&]*)/.exec(location.search);
-        var bg = m ? decodeURIComponent(m[1]) : '#0050ff';
+        if (!m) return;
         var s = document.createElement('style');
-        s.textContent = 'html,body{background:' + bg.replace(/[;{}<>]/g, '') + ' !important;}';
+        s.textContent = 'html,body{background:' + decodeURIComponent(m[1]).replace(/[;{}<>]/g, '') + ' !important;}';
         document.head.appendChild(s);
       })();
 
       // Live update: every 5 seconds fetch this page's HTML (bypassing every cache) and reload only
       // when it has changed, e.g. after a new version is pushed. No change = no reload.
-      // Asset file names carry a content hash, so any change to the JS or CSS also changes this HTML.
       (function () {
         var first = null;
         function check() {
@@ -40,6 +78,8 @@
         setInterval(check, 5000);
       })();
     </script>
+    <script type="module" crossorigin src="./assets/index-DnXy27LS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DflvqA6B.css">
   </head>
   <body>
     <div id="root"></div>
