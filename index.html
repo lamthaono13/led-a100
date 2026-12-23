@@ -7,12 +7,11 @@
     <script type="module" crossorigin src="./assets/index-DY17Gtq5.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DgnqHC8S.css">
     <script>
-      // Optional page background from the link: ?bg=blue, ?bg=black, ?bg=%230050ff, ?bg=rgba(0,80,255,0.5).
-      // Without ?bg the page stays transparent, so the picture under it on the A100 shows through.
+      // Page background. Default: solid blue, covering the picture under it on the A100.
+      // Override from the link: ?bg=black, ?bg=transparent, ?bg=%230050ff, ?bg=rgba(0,80,255,0.5).
       (function () {
         var m = /[?&]bg=([^&]*)/.exec(location.search);
-        if (!m) return;
-        var bg = decodeURIComponent(m[1]);
+        var bg = m ? decodeURIComponent(m[1]) : '#0050ff';
         var s = document.createElement('style');
         s.textContent = 'html,body{background:' + bg.replace(/[;{}<>]/g, '') + ' !important;}';
         document.head.appendChild(s);
