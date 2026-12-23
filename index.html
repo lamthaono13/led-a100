@@ -16,6 +16,29 @@
         s.textContent = 'html,body{background:' + bg.replace(/[;{}<>]/g, '') + ' !important;}';
         document.head.appendChild(s);
       })();
+
+      // Live update: every 5 seconds fetch this page's HTML (bypassing every cache) and reload only
+      // when it has changed, e.g. after a new version is pushed. No change = no reload.
+      // Asset file names carry a content hash, so any change to the JS or CSS also changes this HTML.
+      (function () {
+        var first = null;
+        function check() {
+          var x = new XMLHttpRequest();
+          x.open('GET', location.pathname + '?_t=' + Date.now());
+          x.onload = function () {
+            if (x.status !== 200) return;
+            if (first === null) { first = x.responseText; return; }
+            if (x.responseText !== first) {
+              // A new ?_v= makes the browser fetch the new HTML instead of its 10-minute cached copy.
+              var q = location.search.replace(/[?&]_v=\d+/, '').replace(/^&/, '?');
+              location.replace(location.pathname + q + (q ? '&' : '?') + '_v=' + Date.now());
+            }
+          };
+          x.send();
+        }
+        check();
+        setInterval(check, 5000);
+      })();
     </script>
   </head>
   <body>
