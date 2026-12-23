@@ -11,7 +11,7 @@
       // (no CORS header). This copy listens to an ntfy.sh topic instead: publishing the text "trigger"
       // there plays the effect, like a camera trigger does on the original.
       //   curl -d trigger https://ntfy.sh/led-a100-5a8421bfafc5
-      // Other messages the page understands, as on the original: "denied", "manual".
+      // Other messages the page understands: "stop" (end the effect now), and as on the original "denied", "manual".
       // Override the topic from the link: ?topic=another-topic
       (function () {
         var m = /[?&]topic=([^&]*)/.exec(location.search);
@@ -42,8 +42,36 @@
             if (self.onerror) self.onerror();
           };
           self.close = function () { es.close(); self.readyState = 2; };
+          window.ledSource = self;
         }
         window.LedSource = LedSource;
+      })();
+
+      // Auto-off: the effect ends by itself once the welcome text has scrolled across the screen once,
+      // and the page is transparent again. A new trigger while it plays starts it over.
+      // ?hold=30 ends it after 30 seconds instead.
+      (function () {
+        var m = /[?&]hold=(\d+)/.exec(location.search);
+        var holdMs = m ? Number(m[1]) * 1000 : 0;
+        var timer = null;
+        function stop() {
+          clearTimeout(timer);
+          var s = window.ledSource;
+          if (s && s.onmessage) s.onmessage({ data: 'stop' });
+        }
+        // Each trigger mounts a new effect; start the timer when it appears.
+        // Without ?hold, a safety timer still ends it if the end of the text is somehow missed.
+        new MutationObserver(function () {
+          if (!document.querySelector('.led-marquee__text')) { clearTimeout(timer); return; }
+          clearTimeout(timer);
+          timer = setTimeout(stop, holdMs || 60000);
+        }).observe(document.documentElement, { childList: true, subtree: true });
+        if (!holdMs) {
+          // The text animation loops; the end of its first pass fires animationiteration.
+          document.addEventListener('animationiteration', function (e) {
+            if (e.animationName === 'led-scroll') stop();
+          }, true);
+        }
       })();
 
       // Optional page background from the link: ?bg=blue, ?bg=transparent, ?bg=%230050ff.
@@ -78,8 +106,8 @@
         setInterval(check, 5000);
       })();
     </script>
-    <script type="module" crossorigin src="./assets/index-DnXy27LS.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DflvqA6B.css">
+    <script type="module" crossorigin src="./assets/v2/index-DnXy27LS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/v2/index-DflvqA6B.css">
   </head>
   <body>
     <div id="root"></div>
