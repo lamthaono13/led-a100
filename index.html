@@ -34,8 +34,11 @@
           es.onmessage = function (ev) {
             var msg;
             try { msg = JSON.parse(ev.data); } catch (e) { return; }
-            if (msg.event !== 'message' || !self.onmessage) return;
-            self.onmessage({ data: String(msg.message || '').trim() });
+            if (msg.event !== 'message') return;
+            var text = String(msg.message || '').trim();
+            if (/^set(\s|$)/.test(text)) { if (window.LED_SET) window.LED_SET(text.slice(3)); return; }
+            if (!self.onmessage) return;
+            self.onmessage({ data: text });
           };
           es.onerror = function () {
             self.readyState = es.readyState;
@@ -85,6 +88,49 @@
         document.head.appendChild(s);
       })();
 
+      // Tuning switches, for finding what is heavy on the A100 at full resolution without republishing.
+      // Set from the link (?opaque=0&scale=0.35) or live with an ntfy message, applied from the next trigger:
+      //   curl -d "set fw=0 glow=0" https://ntfy.sh/led-a100-5a8421bfafc5      ("set reset" = defaults)
+      //   opaque=1  fireworks canvas is opaque and paints the green itself, so the browser can skip the
+      //             full-screen green layer under it (same look; 0 = transparent canvas as before)
+      //   scale=.5  fireworks canvas resolution relative to the screen     fms=30  minimum ms between canvas frames
+      //   fw=1 fireworks, logo=1 logo, glow=1 glow around the logo, text=1 scrolling text (0 hides each)
+      // The [FPS] lines in the log end with the settings they were measured with.
+      (function () {
+        var defaults = { opaque: 1, scale: 0.5, fms: 30, fw: 1, logo: 1, glow: 1, text: 1 };
+        var cfg = {}, style = document.createElement('style');
+        document.head.appendChild(style);
+        function parse(text, into) {
+          (text.match(/[a-z]+=[\d.]+/g) || []).forEach(function (kv) {
+            var p = kv.split('=');
+            if (p[0] in defaults) into[p[0]] = Number(p[1]);
+          });
+        }
+        function apply() {
+          window.LED_OPAQUE = !!cfg.opaque;
+          window.LED_SCALE = cfg.scale > 0 && cfg.scale <= 1 ? cfg.scale : 0.5;
+          window.LED_FRAME_MS = cfg.fms >= 0 ? cfg.fms : 30;
+          style.textContent =
+            (cfg.fw ? '' : '.celebration-effects{display:none !important;}') +
+            (cfg.logo ? '' : '.viettel-logo{display:none !important;}') +
+            (cfg.glow ? '' : '.viettel-logo{filter:none !important;}') +
+            (cfg.text ? '' : '.led-marquee{display:none !important;}');
+          console.log('[CFG] ' + window.LED_CFG_STR());
+        }
+        window.LED_CFG_STR = function () {
+          return Object.keys(defaults).map(function (k) { return k + '=' + cfg[k]; }).join(' ');
+        };
+        window.LED_SET = function (text) {
+          if (/reset/.test(text)) cfg = {};
+          var next = {};
+          Object.keys(defaults).forEach(function (k) { next[k] = k in cfg ? cfg[k] : defaults[k]; });
+          parse(text, next);
+          cfg = next;
+          apply();
+        };
+        window.LED_SET(location.search.replace(/&/g, ' '));
+      })();
+
       // Frame counter. While the effect plays (and for 5 s, 15 s after the page loads, as an idle baseline)
       // it counts browser frames and every 2 seconds writes a line to the console, which the A100 keeps in its log:
       //   [FPS] effect fps=28.5 avg=35.1ms max=120ms slow=3 (frames over 50 ms)
@@ -131,8 +177,8 @@
         }
         setInterval(function () {
           var playing = !!document.querySelector('.led-marquee__text');
-          if (playing && !on) start('effect');
-          else if (!playing && on && label === 'effect') end();
+          if (playing && !on) start('effect [' + (window.LED_CFG_STR ? window.LED_CFG_STR() : '') + ']');
+          else if (!playing && on && label.indexOf('effect') === 0) end();
         }, 250);
         setTimeout(function () {
           if (on) return;
