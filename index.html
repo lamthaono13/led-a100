@@ -73,7 +73,7 @@
         if (!holdMs) {
           // The text animation loops; the end of its first pass fires animationiteration.
           document.addEventListener('animationiteration', function (e) {
-            if (e.animationName === 'led-scroll') stop();
+            if (e.animationName === 'led-scroll' || e.animationName === 'led-scroll-px') stop();
           }, true);
         }
       })();
@@ -98,7 +98,7 @@
       //   fw=1 fireworks, logo=1 logo, glow=1 glow around the logo, text=1 scrolling text (0 hides each)
       // The [FPS] lines in the log end with the settings they were measured with.
       (function () {
-        var defaults = { opaque: 1, scale: 0.5, fms: 30, fw: 1, logo: 1, glow: 1, text: 1 };
+        var defaults = { opaque: 1, scale: 0.5, fms: 30, fw: 1, logo: 1, glow: 1, text: 1, pxtext: 1, bake: 1 };
         var cfg = {}, style = document.createElement('style');
         document.head.appendChild(style);
         function parse(text, into) {
@@ -130,6 +130,53 @@
           apply();
         };
         window.LED_SET(location.search.replace(/&/g, ' '));
+        window.LED_CFG = function (k) { return cfg[k]; };
+      })();
+
+      // Two fixes for Chrome 83, same look:
+      // pxtext=1  The text scrolls with translate(-100%). Chrome 83 cannot run a transform animation that uses %
+      //           on the compositor (supported from Chrome 92), so it ran on the main thread every frame next to
+      //           the fireworks script. Here the same motion gets keyframes in pixels, measured once the font is in.
+      // bake=1    The logo's drop-shadow filter was blurred again on every frame. Here the glow is drawn once into
+      //           the image itself and the filter is removed.
+      (function () {
+        var kf = document.createElement('style');
+        document.head.appendChild(kf);
+        var doneText = null, doneLogo = null;
+        function fixText(t) {
+          if (!window.LED_CFG('pxtext')) return;
+          var box = t.parentNode;
+          var from = box.clientWidth, to = t.offsetWidth;
+          if (!from || !to) return;
+          kf.textContent = '@keyframes led-scroll-px{0%{transform:translate3d(' + from + 'px,0,0)}to{transform:translate3d(-' + to + 'px,0,0)}}';
+          t.style.animationName = 'led-scroll-px';
+          doneText = t;
+        }
+        function fixLogo(l) {
+          if (!window.LED_CFG('bake') || !window.LED_CFG('glow')) return;
+          var shown = l.getBoundingClientRect().width;
+          if (!shown || !l.naturalWidth) return;
+          var nat = l.naturalWidth, s = nat / shown, pad = Math.ceil(30 * s);
+          var c = document.createElement('canvas');
+          c.width = nat + pad * 2; c.height = l.naturalHeight + pad * 2;
+          var g = c.getContext('2d');
+          // CSS drop-shadow(0 0 12px) blurs with a standard deviation of 6 px; canvas shadowBlur 12 is the same.
+          g.shadowColor = 'rgba(255,35,72,0.302)'; g.shadowBlur = 12 * s;
+          g.drawImage(l, pad, pad);
+          var url = c.toDataURL();
+          l.style.filter = 'none';
+          l.style.width = (shown * c.width / nat) + 'px';
+          l.style.maxWidth = 'none';
+          l.style.marginTop = (-pad / s) + 'px';
+          l.src = url;
+          doneLogo = l;
+        }
+        setInterval(function () {
+          var t = document.querySelector('.led-marquee__text');
+          if (t && t !== doneText && (!document.fonts || document.fonts.status === 'loaded')) fixText(t);
+          var l = document.querySelector('.viettel-logo');
+          if (l && l !== doneLogo && l.complete && l.naturalWidth) fixLogo(l);
+        }, 100);
       })();
 
       // Diagnostics, written once to the log 5 s after load:
