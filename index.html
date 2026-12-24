@@ -74,6 +74,17 @@
         }
       })();
 
+      // Light mode for the A100 (default): fireworks canvas at half resolution and 30 frames a second,
+      // 40 sparks per burst instead of 96 without the glow stroke, 20 stars instead of 38,
+      // and no shadow under the scrolling text. ?full=1 restores the original quality.
+      (function () {
+        window.LED_FULL = /[?&]full=1/.test(location.search);
+        if (window.LED_FULL) return;
+        var s = document.createElement('style');
+        s.textContent = '.led-marquee__text{text-shadow:none !important;will-change:transform;}';
+        document.head.appendChild(s);
+      })();
+
       // Optional page background from the link: ?bg=blue, ?bg=transparent, ?bg=%230050ff.
       // Without it the page looks like the original: transparent, green while the effect plays.
       (function () {
@@ -106,8 +117,8 @@
         setInterval(check, 5000);
       })();
     </script>
-    <script type="module" crossorigin src="./assets/v2/index-DnXy27LS.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/v2/index-DflvqA6B.css">
+    <script type="module" crossorigin src="./assets/v3/index-DnXy27LS.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/v3/index-DflvqA6B.css">
   </head>
   <body>
     <div id="root"></div>
