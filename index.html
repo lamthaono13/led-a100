@@ -112,7 +112,7 @@
           window.LED_SCALE = cfg.scale > 0 && cfg.scale <= 1 ? cfg.scale : 0.5;
           window.LED_FRAME_MS = cfg.fms >= 0 ? cfg.fms : 30;
           style.textContent =
-            (cfg.fw ? '' : '.celebration-effects{display:none !important;}') +
+            (cfg.fw === 1 ? '' : '.celebration-effects{display:none !important;}') +
             (cfg.logo ? '' : '.viettel-logo{display:none !important;}') +
             (cfg.glow ? '' : '.viettel-logo{filter:none !important;}') +
             (cfg.text ? '' : '.led-marquee{display:none !important;}');
@@ -176,6 +176,91 @@
           if (t && t !== doneText && (!document.fonts || document.fonts.status === 'loaded')) fixText(t);
           var l = document.querySelector('.viettel-logo');
           if (l && l !== doneLogo && l.complete && l.naturalWidth) fixLogo(l);
+        }, 100);
+      })();
+
+      // fw=2: fireworks made of small elements animated by the compositor instead of the canvas.
+      // Measured on the A100 at 1872x1144: every canvas update made Chrome 83 redraw a full-screen area
+      // (about 20 fps whatever the canvas resolution), while moving elements cost almost nothing (60 fps).
+      // Same rockets, bursts, falling sparks and twinkling stars, same colours and timing as the canvas version.
+      (function () {
+        var warm = ['#fff5c2', '#ffd25d', '#ffb338'], hot = ['#ffd47a', '#ff8c64', '#ff4540'];
+        function rnd(a, b) { return a + Math.random() * (b - a); }
+        function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+        var box = null, timer = null, W = 0, H = 0;
+        function piece(css) {
+          var e = document.createElement('div');
+          e.style.cssText = 'position:absolute;left:0;top:0;will-change:transform,opacity;' + css;
+          box.appendChild(e);
+          return e;
+        }
+        function gone(e, a) { a.onfinish = function () { if (e.parentNode) e.parentNode.removeChild(e); }; }
+        function burst(x, y, palette) {
+          var R = Math.min(W, H) * 0.32, n = window.LED_FULL ? 96 : 48, decay = Math.log(0.56);
+          for (var i = 0; i < n; i++) {
+            var ang = i / n * Math.PI * 2 + rnd(-0.035, 0.035), v = rnd(0.38, 1.08) * R;
+            var vx = Math.cos(ang) * v, vy = Math.sin(ang) * v, dur = rnd(1.5, 2.6), w = rnd(1, 2.5);
+            var len = Math.max(2, v * 0.09);
+            var e = piece('width:' + len.toFixed(1) + 'px;height:' + w.toFixed(1) + 'px;border-radius:' + w + 'px;background:' +
+              pick(palette) + ';transform-origin:100% 50%;');
+            // Same motion as the canvas: speed falls to 56% each second, gravity 48 px/s^2. Sampled into keyframes.
+            var frames = [], steps = 8;
+            for (var s = 0; s <= steps; s++) {
+              var t = dur * s / steps, f = (Math.exp(decay * t) - 1) / decay;
+              var gx = x + vx * f, gy = y + vy * f + 48 * (t - f) / -decay;
+              var speed = Math.exp(decay * t), vyNow = vy * speed + 48 * (1 - speed) / -decay;
+              var a = Math.atan2(vyNow, vx * speed) * 180 / Math.PI;
+              var stretch = Math.max(0.15, Math.sqrt(vx * vx * speed * speed + vyNow * vyNow) / v);
+              frames.push({ transform: 'translate3d(' + (gx - len).toFixed(1) + 'px,' + (gy - w / 2).toFixed(1) + 'px,0) rotate(' + a.toFixed(1) + 'deg) scaleX(' + stretch.toFixed(2) + ')',
+                opacity: Math.pow(1 - s / steps, 0.75) * 0.9 });
+            }
+            gone(e, e.animate(frames, { duration: dur * 1000, easing: 'linear', fill: 'forwards' }));
+          }
+        }
+        var left = false;
+        function rocket() {
+          var tx = W * (left ? rnd(0.13, 0.36) : rnd(0.64, 0.87));
+          left = !left;
+          var sx = tx + rnd(-0.07, 0.07) * W, sy = H * 0.96, ty = H * rnd(0.17, 0.34);
+          var palette = Math.random() < 0.67 ? warm : hot, dur = rnd(0.65, 1.05);
+          var a = Math.atan2(ty - sy, tx - sx) * 180 / Math.PI;
+          var e = piece('width:46px;height:2.5px;border-radius:2px;background:linear-gradient(90deg,rgba(255,255,255,0),' + palette[0] + ');transform-origin:100% 50%;');
+          var an = e.animate([
+            { transform: 'translate3d(' + (sx - 46) + 'px,' + sy + 'px,0) rotate(' + a + 'deg)', opacity: 0.9 },
+            { transform: 'translate3d(' + (tx - 46) + 'px,' + ty + 'px,0) rotate(' + a + 'deg)', opacity: 0.9 }
+          ], { duration: dur * 1000, easing: 'cubic-bezier(.33,1,.68,1)' });
+          an.onfinish = function () { if (e.parentNode) e.parentNode.removeChild(e); if (box) burst(tx, ty, palette); };
+        }
+        function stars() {
+          for (var i = 0; i < (window.LED_FULL ? 38 : 20); i++) {
+            var s = rnd(2, 5.5) * 2.2, x = rnd(0.04, 0.96) * W, y = (i % 2 ? rnd(0.66, 0.94) : rnd(0.08, 0.36)) * H;
+            var e = piece('width:' + s + 'px;height:' + (s * 1.9) + 'px;background:' + pick(warm) +
+              ';clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);');
+            e.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+            e.animate([{ opacity: 0.18 }, { opacity: 0.86 }],
+              { duration: rnd(1500, 3900), direction: 'alternate', iterations: Infinity, delay: -rnd(0, 3000), easing: 'ease-in-out' });
+          }
+        }
+        function start(main) {
+          W = main.clientWidth; H = main.clientHeight;
+          box = document.createElement('div');
+          box.className = 'led-dom-fireworks';
+          box.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:0;';
+          main.insertBefore(box, main.firstChild);
+          stars();
+          burst(W * 0.25, H * 0.27, warm);
+          (function loop() { rocket(); timer = setTimeout(loop, rnd(700, 1150)); })();
+        }
+        function stop() {
+          clearTimeout(timer);
+          if (box && box.parentNode) box.parentNode.removeChild(box);
+          box = null;
+        }
+        setInterval(function () {
+          var text = document.querySelector('.led-marquee__text');
+          var on = text && window.LED_CFG && window.LED_CFG('fw') === 2;
+          if (on && (!box || !box.parentNode)) { stop(); start(document.querySelector('main.transparent-canvas')); }
+          else if (!on && box) stop();
         }, 100);
       })();
 
