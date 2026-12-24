@@ -98,7 +98,7 @@
       //   fw=1 fireworks, logo=1 logo, glow=1 glow around the logo, text=1 scrolling text (0 hides each)
       // The [FPS] lines in the log end with the settings they were measured with.
       (function () {
-        var defaults = { opaque: 1, scale: 0.5, fms: 30, fw: 1, logo: 1, glow: 1, text: 1, pxtext: 1, bake: 1 };
+        var defaults = { opaque: 1, scale: 0.5, fms: 30, fw: 1, logo: 1, glow: 1, text: 1, pxtext: 1, bake: 1, clayer: 0 };
         var cfg = {}, style = document.createElement('style');
         document.head.appendChild(style);
         function parse(text, into) {
@@ -115,7 +115,8 @@
             (cfg.fw === 1 ? '' : '.celebration-effects{display:none !important;}') +
             (cfg.logo ? '' : '.viettel-logo{display:none !important;}') +
             (cfg.glow ? '' : '.viettel-logo{filter:none !important;}') +
-            (cfg.text ? '' : '.led-marquee{display:none !important;}');
+            (cfg.text ? '' : '.led-marquee{display:none !important;}') +
+            (cfg.clayer ? '.celebration-effects{will-change:transform;transform:translateZ(0);}' : '');
           console.log('[CFG] ' + window.LED_CFG_STR());
         }
         window.LED_CFG_STR = function () {
