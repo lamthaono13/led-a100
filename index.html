@@ -85,6 +85,62 @@
         document.head.appendChild(s);
       })();
 
+      // Frame counter. While the effect plays (and for 5 s, 15 s after the page loads, as an idle baseline)
+      // it counts browser frames and every 2 seconds writes a line to the console, which the A100 keeps in its log:
+      //   [FPS] effect fps=28.5 avg=35.1ms max=120ms slow=3 (frames over 50 ms)
+      // and one summary line when the effect ends. ?fps=1 also shows the numbers in the top left corner.
+      (function () {
+        var show = /[?&]fps=1/.test(location.search), box = null;
+        var on = false, label = '', last = 0, n = 0, sum = 0, max = 0, slow = 0, t0 = 0;
+        var all = { n: 0, sum: 0, max: 0, slow: 0, t: 0 };
+        function out(text) {
+          console.log('[FPS] ' + text);
+          if (!show) return;
+          if (!box) {
+            box = document.createElement('div');
+            box.style.cssText = 'position:fixed;top:0;left:0;z-index:99999;background:rgba(0,0,0,.7);color:#0f0;font:16px monospace;padding:4px 8px;';
+            document.body.appendChild(box);
+          }
+          box.textContent = text;
+        }
+        function frame(now) {
+          if (!on) return;
+          if (last) {
+            var d = now - last;
+            n++; sum += d; if (d > max) max = d; if (d > 50) slow++;
+            all.n++; all.sum += d; if (d > all.max) all.max = d; if (d > 50) all.slow++;
+          }
+          last = now;
+          if (now - t0 >= 2000 && n) {
+            out(label + ' fps=' + (n * 1000 / (now - t0)).toFixed(1) + ' avg=' + (sum / n).toFixed(1) + 'ms max=' + Math.round(max) + 'ms slow=' + slow);
+            n = 0; sum = 0; max = 0; slow = 0; t0 = now;
+          }
+          requestAnimationFrame(frame);
+        }
+        function start(name) {
+          if (on) return;
+          on = true; label = name; last = 0; n = sum = max = slow = 0;
+          all = { n: 0, sum: 0, max: 0, slow: 0, t: Date.now() };
+          requestAnimationFrame(function (now) { t0 = now; frame(now); });
+        }
+        function end() {
+          if (!on) return;
+          on = false;
+          var secs = (Date.now() - all.t) / 1000;
+          if (all.n) out(label + ' SUMMARY ' + secs.toFixed(0) + 's fps=' + (all.n / secs).toFixed(1) + ' avg=' + (all.sum / all.n).toFixed(1) + 'ms max=' + Math.round(all.max) + 'ms slow=' + all.slow);
+        }
+        setInterval(function () {
+          var playing = !!document.querySelector('.led-marquee__text');
+          if (playing && !on) start('effect');
+          else if (!playing && on && label === 'effect') end();
+        }, 250);
+        setTimeout(function () {
+          if (on) return;
+          start('idle');
+          setTimeout(function () { if (label === 'idle') end(); }, 5000);
+        }, 15000);
+      })();
+
       // Optional page background from the link: ?bg=blue, ?bg=transparent, ?bg=%230050ff.
       // Without it the page looks like the original: transparent, green while the effect plays.
       (function () {
