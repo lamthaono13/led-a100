@@ -156,23 +156,41 @@
           t.style.animationName = 'led-scroll-px';
           doneText = t;
         }
+        // The glowing logo is drawn once when the page loads (it took up to half a second on the A100,
+        // which showed as a hitch when done at the start of the effect) and reused for every trigger.
+        var bakedLogo = null;
+        function bake(img, shown) {
+          var nat = img.naturalWidth, s = nat / shown, pad = Math.ceil(30 * s);
+          var c = document.createElement('canvas');
+          c.width = nat + pad * 2; c.height = img.naturalHeight + pad * 2;
+          var g = c.getContext('2d');
+          // CSS drop-shadow(0 0 12px) blurs with a standard deviation of 6 px; canvas shadowBlur 12 is the same.
+          g.shadowColor = 'rgba(255,35,72,0.302)'; g.shadowBlur = 12 * s;
+          g.drawImage(img, pad, pad);
+          var url = c.toDataURL();
+          var warm = new Image();
+          warm.src = url; // decoded now, so showing it later is instant
+          return { shown: shown, url: url, w: shown * c.width / nat, top: -pad / s, img: warm };
+        }
+        (function () {
+          var img = new Image();
+          img.onload = function () {
+            // The logo's CSS width: clamp(180px, 28vw, 480px), at most 100% - 48px.
+            var shown = Math.min(Math.max(180, innerWidth * 0.28), 480, innerWidth - 48);
+            setTimeout(function () { bakedLogo = bake(img, shown); }, 3000);
+          };
+          img.src = './assets/v3/viettel-logo-DwHTFVrB.png';
+        })();
         function fixLogo(l) {
           if (!window.LED_CFG('bake') || !window.LED_CFG('glow')) return;
           var shown = l.getBoundingClientRect().width;
           if (!shown || !l.naturalWidth) return;
-          var nat = l.naturalWidth, s = nat / shown, pad = Math.ceil(30 * s);
-          var c = document.createElement('canvas');
-          c.width = nat + pad * 2; c.height = l.naturalHeight + pad * 2;
-          var g = c.getContext('2d');
-          // CSS drop-shadow(0 0 12px) blurs with a standard deviation of 6 px; canvas shadowBlur 12 is the same.
-          g.shadowColor = 'rgba(255,35,72,0.302)'; g.shadowBlur = 12 * s;
-          g.drawImage(l, pad, pad);
-          var url = c.toDataURL();
+          if (!bakedLogo || Math.abs(bakedLogo.shown - shown) > 1) bakedLogo = bake(l, shown);
           l.style.filter = 'none';
-          l.style.width = (shown * c.width / nat) + 'px';
+          l.style.width = bakedLogo.w + 'px';
           l.style.maxWidth = 'none';
-          l.style.marginTop = (-pad / s) + 'px';
-          l.src = url;
+          l.style.marginTop = bakedLogo.top + 'px';
+          l.src = bakedLogo.url;
           doneLogo = l;
         }
         setInterval(function () {
